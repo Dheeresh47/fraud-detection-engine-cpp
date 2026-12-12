@@ -12,14 +12,19 @@ test("stages attacks and explains a blocked payment", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("No payments yet")).toBeVisible();
 
+  let takeover = { device_id: "" };
   for (const name of ["Normal traffic", "Mule ring", "Card testing", "Normal traffic", "Account takeover"]) {
     const done = page.waitForResponse("**/api/simulate");
     await page.getByRole("button", { name }).click();
-    expect((await done).status()).toBe(201);
+    const response = await done;
+    expect(response.status()).toBe(201);
+    takeover = (await response.json()).items.at(-1); // the last scenario is the takeover
   }
 
   const detail = page.getByRole("complementary", { name: "Payment detail" });
-  await expect(detail.getByText("BLOCK", { exact: true })).toBeVisible();
+  // The list reloads after the request returns, so first wait for the panel to reach the new payment.
+  await expect(detail.getByText(takeover.device_id)).toBeVisible();
+  await expect(detail.locator(".badge")).toContainText("BLOCK"); // not the history entries below it
   await expect(detail.getByText("Device not seen for this user")).toBeVisible();
   await shot(page, "monitor");
 });
