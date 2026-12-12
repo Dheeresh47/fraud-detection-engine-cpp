@@ -1,3 +1,0 @@
-C:/Users/Admin/Desktop/fraud_detection_dsa/build/CMakeFiles/main.dir
-C:/Users/Admin/Desktop/fraud_detection_dsa/build/CMakeFiles/edit_cache.dir
-C:/Users/Admin/Desktop/fraud_detection_dsa/build/CMakeFiles/rebuild_cache.dir
