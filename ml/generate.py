@@ -19,6 +19,7 @@ def generate(seed, users=USERS):
     address = lambda: f"{rng.randint(11, 223)}.{rng.randint(0, 255)}.{rng.randint(0, 255)}.{rng.randint(1, 254)}"
     rows = []
     profiles = {}
+    paid_at = {}  # when each user's honest payments happen, so fraud can be placed among them
 
     for user in range(1, users + 1):
         spend = rng.lognormvariate(7.3, 0.8)  # typical payment: about Rs 1,500
@@ -37,17 +38,23 @@ def generate(seed, users=USERS):
             if rng.random() < 0.02:
                 amount *= rng.uniform(4, 25)  # a genuine big purchase
             rows.append(Payment(user, device, here, max(1, int(amount)), when, "legit"))
+            paid_at.setdefault(user, []).append(when)
             if rng.random() < 0.03:  # a burst of small genuine payments, e.g. splitting a bill
                 for i in range(rng.randint(2, 4)):
                     rows.append(Payment(user, device, here, rng.randint(50, 600), when + 20 * (i + 1), "legit"))
 
-    end = START + 70 * DAY
+    def during(user):
+        """A moment inside the user's own history. Putting all fraud at the end would let a model
+        learn "long history means fraud", which is an accident of the simulation."""
+        times = paid_at[user]
+        return rng.randint(times[2], times[-1])
+
     victims = rng.sample(range(1, users + 1), int(users * 0.11))
     takeovers, testing, mules = victims[: len(victims) // 2], victims[len(victims) // 2 :][:60], victims[-100:]
 
     for user in takeovers:
         _, ip, spend = profiles[user]
-        when = end + rng.randint(0, 5 * DAY)
+        when = during(user)
         device = f"thief-{user}"
         here = address() if rng.random() < 0.85 else ip
         quiet = rng.random() < 0.3  # careful thieves keep the amounts ordinary
@@ -56,13 +63,13 @@ def generate(seed, users=USERS):
             rows.append(Payment(user, device, here, max(1, int(spend * factor)), when + i * 45, "account_takeover"))
 
     for user in testing:  # many tiny payments in seconds, to check that a stolen card works
-        when = end + rng.randint(0, 5 * DAY)
+        when = during(user)
         device, ip = f"bot-{user}", address()
         for i in range(rng.randint(4, 10)):
             rows.append(Payment(user, device, ip, rng.randint(1, 120), when + i * rng.randint(2, 15), "card_testing"))
 
     for ring in range(0, len(mules), 5):  # five accounts cashing out through one device
-        device, when = f"mule-{ring}", end + rng.randint(0, 5 * DAY)
+        device, when = f"mule-{ring}", START + rng.randint(15 * DAY, 45 * DAY)
         for i, user in enumerate(mules[ring : ring + 5]):
             _, _, spend = profiles[user]
             amount = max(1, int(spend * rng.uniform(1.5, 12)))

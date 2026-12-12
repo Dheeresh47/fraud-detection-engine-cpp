@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the engine and server
+        run: cmake -S . -B build && cmake --build build --parallel
+
+      - name: Engine tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: API tests
+        run: |
+          pip install -r ml/requirements.txt
+          python -m pytest tests -q
+
+      - name: Check that the model can be retrained
+        run: python ml/train.py
+
+      - name: Dashboard tests and build
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Browser tests
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
